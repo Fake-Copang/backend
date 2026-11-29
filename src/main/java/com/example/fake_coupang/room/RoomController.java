@@ -1,4 +1,3 @@
-
 package com.example.fake_coupang.room;
 
 import com.example.fake_coupang.room.dto.PlacementSaveRequest;
@@ -6,6 +5,7 @@ import com.example.fake_coupang.room.dto.PlacementSaveResponse;
 import com.example.fake_coupang.room.dto.RoomResponse;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -23,14 +23,14 @@ public class RoomController {
 
     @GetMapping
     public RoomResponse getRoom(
-            @RequestParam Long userId
+            @AuthenticationPrincipal Long userId
     ) {
         return roomService.getRoom(userId);
     }
 
     @PutMapping("/placements")
     public PlacementSaveResponse savePlacements(
-            @RequestParam Long userId,
+            @AuthenticationPrincipal Long userId,
             @RequestBody PlacementSaveRequest request
     ) {
         return roomService.save(userId, request);
