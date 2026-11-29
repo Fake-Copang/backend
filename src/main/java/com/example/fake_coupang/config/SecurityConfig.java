@@ -1,5 +1,7 @@
 package com.example.fake_coupang.config;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -111,10 +113,17 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        // Spring Boot 내부 오류 처리 허용
+                        .dispatcherTypeMatchers(
+                                DispatcherType.ERROR
+                        ).permitAll()
+
+                        // CORS 사전 요청 허용
                         .requestMatchers(
                                 HttpMethod.OPTIONS, "/**"
                         ).permitAll()
 
+                        // 비로그인 상태에서 접근 가능한 인증 API
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/login",
@@ -128,6 +137,7 @@ public class SecurityConfig {
                                 "/api/auth/csrf"
                         ).permitAll()
 
+                        // 상품 조회 허용
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/products",
@@ -146,6 +156,7 @@ public class SecurityConfig {
                                 "/api/products/**"
                         ).denyAll()
 
+                        // 로그인 필수 API
                         .requestMatchers(
                                 "/api/auth/me",
                                 "/api/orders",
@@ -156,6 +167,7 @@ public class SecurityConfig {
                                 "/api/wallet/**"
                         ).authenticated()
 
+                        // 등록되지 않은 요청 차단
                         .anyRequest().denyAll()
                 );
 
