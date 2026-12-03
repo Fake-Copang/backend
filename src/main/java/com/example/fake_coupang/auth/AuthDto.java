@@ -1,6 +1,8 @@
+
 package com.example.fake_coupang.auth;
 
 import com.example.fake_coupang.user.User;
+import com.example.fake_coupang.user.UserRole;
 
 public final class AuthDto {
 
@@ -20,13 +22,15 @@ public final class AuthDto {
     public record UserResponse(
             Long id,
             String email,
-            String nickname
+            String nickname,
+            UserRole role
     ) {
         public static UserResponse from(User user) {
             return new UserResponse(
                     user.getId(),
                     user.getEmail(),
-                    user.getNickname()
+                    user.getNickname(),
+                    user.getRole()
             );
         }
     }
