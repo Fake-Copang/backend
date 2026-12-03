@@ -1,12 +1,26 @@
-
 package com.example.fake_coupang.config;
+
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import org.springframework.http.HttpMethod;
+
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -18,18 +32,143 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http)
-            throws Exception {
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        return new HttpSessionCsrfTokenRepository();
+    }
+
+    @Bean
+    public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            SecurityContextRepository contextRepository,
+            CsrfTokenRepository csrfRepository
+    ) throws Exception {
 
         http
                 .cors(cors -> cors.configurationSource(
                         corsConfigurationSource()
                 ))
-                .csrf(AbstractHttpConfigurer::disable)
+
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepository)
+                )
+
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
+
+                .securityContext(context -> context
+                        .securityContextRepository(contextRepository)
+                        .requireExplicitSave(true)
+                )
+
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(
+                                SessionCreationPolicy.IF_REQUIRED
+                        )
+                )
+
+                .exceptionHandling(exception -> exception
+
+                        .authenticationEntryPoint(
+                                (request, response, e) -> {
+                                    response.setStatus(401);
+                                    response.setContentType(
+                                            "application/json;charset=UTF-8"
+                                    );
+                                    response.getWriter().write("""
+                                            {
+                                                "code": "UNAUTHORIZED",
+                                                "message": "로그인이 필요합니다."
+                                            }
+                                            """);
+                                }
+                        )
+
+                        .accessDeniedHandler(
+                                (request, response, e) -> {
+                                    response.setStatus(403);
+                                    response.setContentType(
+                                            "application/json;charset=UTF-8"
+                                    );
+                                    response.getWriter().write("""
+                                            {
+                                                "code": "FORBIDDEN",
+                                                "message": "접근 권한이 없거나 잘못된 요청입니다."
+                                            }
+                                            """);
+                                }
+                        )
+                )
+
                 .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll()
+
+                        // Spring Boot 내부 오류 처리 허용
+                        .dispatcherTypeMatchers(
+                                DispatcherType.ERROR
+                        ).permitAll()
+
+                        // CORS 사전 요청 허용
+                        .requestMatchers(
+                                HttpMethod.OPTIONS, "/**"
+                        ).permitAll()
+
+                        // 비로그인 상태에서 접근 가능한 인증 API
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/auth/login",
+                                "/api/auth/signup",
+                                "/api/auth/logout"
+                        ).permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/auth/check-email",
+                                "/api/auth/csrf"
+                        ).permitAll()
+
+                        // 상품 조회 허용
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/products",
+                                "/api/products/**"
+                        ).permitAll()
+
+                        // 일반 사용자의 배송 상태 조작 방지
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/orders/*/status"
+                        ).denyAll()
+
+                        // 관리자 시스템 구현 전 상품 수정 차단
+                        .requestMatchers(
+                                "/api/products",
+                                "/api/products/**"
+                        ).denyAll()
+
+                        // 로그인 필수 API
+                        .requestMatchers(
+                                "/api/auth/me",
+                                "/api/orders",
+                                "/api/orders/**",
+                                "/api/room",
+                                "/api/room/**",
+                                "/api/wallet",
+                                "/api/wallet/**"
+                        ).authenticated()
+
+                        // 등록되지 않은 요청 차단
+                        .anyRequest().denyAll()
                 );
 
         return http.build();
@@ -55,7 +194,6 @@ public class SecurityConfig {
         ));
 
         config.setAllowedHeaders(List.of("*"));
-
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =

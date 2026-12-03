@@ -1,7 +1,7 @@
-
 package com.example.fake_coupang.wallet;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -16,7 +16,7 @@ public class WalletController {
 
     @GetMapping
     public ResponseEntity<WalletResponse> getWallet(
-            @RequestParam Long userId
+            @AuthenticationPrincipal Long userId
     ) {
         return ResponseEntity.ok(
                 walletService.getWallet(userId)
@@ -25,7 +25,7 @@ public class WalletController {
 
     @PostMapping("/check-in")
     public ResponseEntity<WalletResponse> checkIn(
-            @RequestParam Long userId
+            @AuthenticationPrincipal Long userId
     ) {
         return ResponseEntity.ok(
                 walletService.checkIn(userId)
