@@ -44,6 +44,52 @@ Supabase PostgreSQL 기반으로 상품, 가상 주문, 3D 방 배치 및 동시
 ## 🚀 로컬 실행 방법 (Getting Started)
 
 ### 1. 저장소 클론
+
 ```bash
 git clone [https://github.com/Fake-Copang/backend.git](https://github.com/Fake-Copang/backend.git)
 cd backend
+```
+
+### 2. 사전 요구 사항
+
+로컬에서 백엔드 서버를 띄우기 전에 아래 환경이 준비되어 있어야 합니다.
+
+- **Java:** JDK 17 또는 21 (`java -version`으로 버전 확인)
+- **Gradle:** 프로젝트에 포함된 Gradle Wrapper(`./gradlew`) 사용 권장
+- **Database:** PostgreSQL (Supabase 프로젝트 또는 로컬 PostgreSQL 인스턴스)
+- **Cache / Session (사용 시):** Redis (로컬 실행 또는 원격 인스턴스)
+
+### 3. 환경 변수 및 설정 파일 구성
+
+민감한 DB 접속 정보나 API 키는 저장소에 커밋하지 않고 환경 변수 또는 로컬 설정 파일로 관리합니다.
+
+1. `src/main/resources/application.yml`(또는 `application.properties`)에서 데이터소스, Redis, 세션/보안 관련 프로퍼티 키를 확인합니다.
+2. 로컬 환경 변수를 설정합니다. (예시 — 실제 프로젝트에서 쓰는 변수명으로 맞춰주세요)
+
+```bash
+export DB_URL="jdbc:postgresql://<HOST>:5432/postgres?sslmode=require"
+export DB_USERNAME="<DB_USERNAME>"
+export DB_PASSWORD="<DB_PASSWORD>"
+```
+
+> 💡 IntelliJ IDEA를 사용하는 경우 **Run/Debug Configurations → Environment variables** 또는 `EnvFile` 플러그인으로 환경 변수를 주입할 수 있습니다.
+
+### 4. 애플리케이션 빌드 및 실행
+
+#### Gradle로 실행 (터미널)
+
+```bash
+# 테스트 포함 빌드
+./gradlew build
+
+# 테스트 생략 후 빠르게 실행
+./gradlew bootRun
+```
+
+- 기본 포트는 `http://localhost:8080`입니다.
+
+#### IntelliJ IDEA로 실행
+
+1. 메인 애플리케이션 클래스(`*Application.java`)를 엽니다.
+2. 환경 변수가 설정되었는지 확인합니다.
+3. **Run (`▶`)** 버튼을 눌러 서버를 시작합니다.
