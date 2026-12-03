@@ -1,3 +1,4 @@
+
 package com.example.fake_coupang.wallet;
 
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ public class WalletController {
         this.walletService = walletService;
     }
 
+    // 지갑 조회
     @GetMapping
     public ResponseEntity<WalletResponse> getWallet(
             @AuthenticationPrincipal Long userId
@@ -23,12 +25,27 @@ public class WalletController {
         );
     }
 
+    // 출석체크
     @PostMapping("/check-in")
     public ResponseEntity<WalletResponse> checkIn(
             @AuthenticationPrincipal Long userId
     ) {
         return ResponseEntity.ok(
                 walletService.checkIn(userId)
+        );
+    }
+
+    // 개발자 전용 충전
+    @PostMapping("/dev-charge")
+    public ResponseEntity<WalletResponse> devCharge(
+            @AuthenticationPrincipal Long userId,
+            @RequestBody DevChargeRequest request
+    ) {
+        return ResponseEntity.ok(
+                walletService.devCharge(
+                        userId,
+                        request
+                )
         );
     }
 }
