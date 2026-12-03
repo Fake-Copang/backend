@@ -20,7 +20,6 @@ import com.example.fake_coupang.user.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -97,33 +96,29 @@ public class RoomService {
         );
     }
 
-    private void validateUser(Long userId) {
+    // 사용자 단위 락으로 최초 방 생성 및 동시 저장 충돌 방지
+    private User lockUser(Long userId) {
 
         if (userId == null || userId <= 0) {
             throw bad("INVALID_USER_ID", null);
         }
 
-        if (!userRepository.existsById(userId)) {
-            throw new RoomApiException(
-                    HttpStatus.NOT_FOUND,
-                    "USER_NOT_FOUND",
-                    "사용자를 찾을 수 없습니다.",
-                    null
-            );
-        }
+        return userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new RoomApiException(
+                        HttpStatus.NOT_FOUND,
+                        "USER_NOT_FOUND",
+                        "사용자를 찾을 수 없습니다.",
+                        null
+                ));
     }
 
-    private Room getOrCreateRoom(Long userId) {
+    private Room getOrCreateRoom(User user) {
 
-        return roomRepository.findByUser_Id(userId)
+        return roomRepository.findByUser_Id(user.getId())
                 .orElseGet(() -> {
-                    User user = userRepository.findById(userId)
-                            .orElseThrow(() -> new ResponseStatusException(
-                                    HttpStatus.NOT_FOUND,
-                                    "사용자를 찾을 수 없습니다."
-                            ));
 
                     Room room = new Room();
+
                     room.setUser(user);
                     room.setUpdatedAt(LocalDateTime.now());
 
@@ -148,9 +143,17 @@ public class RoomService {
                 ));
     }
 
-    private Map<Long, PlacementSpec> getSpecs() {
+    // 전체 상품 배치 명세 대신 보유한 상품의 명세만 조회
+    private Map<Long, PlacementSpec> getSpecs(
+            Map<Long, OrderItem> owned
+    ) {
 
-        return specRepository.findAll()
+        Set<Long> productIds = owned.values()
+                .stream()
+                .map(item -> item.getProduct().getId())
+                .collect(Collectors.toSet());
+
+        return specRepository.findAllById(productIds)
                 .stream()
                 .collect(Collectors.toMap(
                         PlacementSpec::getProductId,
@@ -161,18 +164,21 @@ public class RoomService {
     @Transactional
     public RoomResponse getRoom(Long userId) {
 
-        validateUser(userId);
+        User user = lockUser(userId);
 
-        Room room = getOrCreateRoom(userId);
+        Room room = getOrCreateRoom(user);
 
         Map<Long, OrderItem> owned =
                 getOrderItems(userId);
 
         Map<Long, PlacementSpec> specs =
-                getSpecs();
+                getSpecs(owned);
 
         List<RoomItemResponse> items =
                 new ArrayList<>();
+
+        Set<Long> availableItemIds =
+                new HashSet<>();
 
         for (OrderItem orderItem : owned.values()) {
 
@@ -186,7 +192,11 @@ public class RoomService {
                 continue;
             }
 
-            items.add(toItemResponse(orderItem, spec));
+            items.add(
+                    toItemResponse(orderItem, spec)
+            );
+
+            availableItemIds.add(orderItem.getId());
         }
 
         Map<String, Map<String, Object>> placements =
@@ -202,7 +212,8 @@ public class RoomService {
             Long orderItemId =
                     rp.getOrderItem().getId();
 
-            if (!owned.containsKey(orderItemId)) {
+            // 현재 소유 및 배치 가능 목록에 없는 상품 제외
+            if (!availableItemIds.contains(orderItemId)) {
                 continue;
             }
 
@@ -231,6 +242,7 @@ public class RoomService {
             }
 
             if (placements.putIfAbsent(id, p) != null) {
+
                 throw new RoomApiException(
                         HttpStatus.CONFLICT,
                         "DUPLICATE_ORDER_ITEM",
@@ -253,6 +265,7 @@ public class RoomService {
             OrderItem orderItem,
             PlacementSpec spec
     ) {
+
         var product = orderItem.getProduct();
 
         boolean floor =
@@ -265,9 +278,11 @@ public class RoomService {
                 spec.getWidthCells(),
                 floor ? spec.getDepthCells() : null,
                 floor ? null : spec.getHeightCells(),
+
                 floor && spec.getModelHeight() != null
                         ? spec.getModelHeight().doubleValue()
                         : null,
+
                 spec.getColor(),
                 product.getImageUrl(),
                 spec.getModelUrl(),
@@ -282,6 +297,7 @@ public class RoomService {
             int w,
             int d
     ) {
+
         boolean contains(Rect b) {
             return b.x >= x
                     && b.z >= z
@@ -304,28 +320,31 @@ public class RoomService {
             PlacementSaveRequest.Placement request,
             PlacementSurface surface,
             Rect rect
-    ) {
-    }
+    ) {}
 
     @Transactional
     public PlacementSaveResponse save(
             Long userId,
             PlacementSaveRequest request
     ) {
-        validateUser(userId);
 
         if (request == null
                 || request.version() == null
+                || request.version() < 0
                 || request.placements() == null) {
+
             throw bad("INVALID_REQUEST", null);
         }
 
-        Room room = getOrCreateRoom(userId);
+        User user = lockUser(userId);
+
+        Room room = getOrCreateRoom(user);
 
         if (!Objects.equals(
                 room.getVersion(),
                 request.version()
         )) {
+
             throw new RoomApiException(
                     HttpStatus.CONFLICT,
                     "VERSION_CONFLICT",
@@ -334,14 +353,17 @@ public class RoomService {
             );
         }
 
-        Map<Long, PlacementSpec> specs =
-                getSpecs();
-
         Map<Long, OrderItem> owned =
                 getOrderItems(userId);
 
+        Map<Long, PlacementSpec> specs =
+                getSpecs(owned);
+
         List<Candidate> candidates =
                 new ArrayList<>();
+
+        Set<Long> usedItemIds =
+                new HashSet<>();
 
         for (var entry : request.placements().entrySet()) {
 
@@ -353,11 +375,24 @@ public class RoomService {
 
             try {
                 orderItemId = Long.valueOf(id);
+
             } catch (NumberFormatException e) {
                 throw bad("INVALID_ITEM_ID", id);
             }
 
-            OrderItem orderItem = owned.get(orderItemId);
+            // "1", "01", "+1" 등의 동일 ID 우회 요청 차단
+            if (orderItemId <= 0
+                    || !id.equals(orderItemId.toString())) {
+
+                throw bad("INVALID_ITEM_ID", id);
+            }
+
+            if (!usedItemIds.add(orderItemId)) {
+                throw bad("DUPLICATE_ORDER_ITEM", id);
+            }
+
+            OrderItem orderItem =
+                    owned.get(orderItemId);
 
             if (orderItem == null) {
                 throw bad("ITEM_NOT_OWNED", id);
@@ -402,12 +437,14 @@ public class RoomService {
 
         for (Candidate c : candidates) {
 
-            RoomPlacement rp =
-                    new RoomPlacement();
+            RoomPlacement rp = new RoomPlacement();
 
             rp.setRoom(room);
             rp.setOrderItem(c.orderItem());
+
+            // 주문 항목당 한 개만 배치
             rp.setUnitIndex(1);
+
             rp.setSurface(c.surface());
 
             if (c.surface() == PlacementSurface.FLOOR) {
@@ -428,7 +465,14 @@ public class RoomService {
 
         placementRepository.saveAll(next);
 
-        room.setUpdatedAt(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+
+        // 저장 시각이 같아 엔티티 변경 감지가 생략되는 경우 방지
+        if (Objects.equals(now, room.getUpdatedAt())) {
+            now = now.plusNanos(1000);
+        }
+
+        room.setUpdatedAt(now);
 
         roomRepository.saveAndFlush(room);
 
@@ -443,8 +487,10 @@ public class RoomService {
             PlacementSpec spec,
             PlacementSaveRequest.Placement p
     ) {
+
         if (spec.getWidthCells() == null
                 || spec.getWidthCells() <= 0) {
+
             throw bad("INVALID_SPEC", id);
         }
 
@@ -460,6 +506,7 @@ public class RoomService {
                     || p.wall() != null
                     || p.col() != null
                     || p.row() != null) {
+
                 throw bad("INVALID_POSITION", id);
             }
 
@@ -467,6 +514,7 @@ public class RoomService {
             int d = spec.getDepthCells();
 
             if (p.rot() % 2 != 0) {
+
                 int tmp = w;
                 w = d;
                 d = tmp;
@@ -483,6 +531,7 @@ public class RoomService {
                     || rect.z() < 0
                     || (long) rect.x() + w > GRID
                     || (long) rect.z() + d > GRID) {
+
                 throw bad("OUTSIDE_ROOM", id);
             }
 
@@ -506,17 +555,21 @@ public class RoomService {
                     || p.rot() != null
                     || spec.getHeightCells() == null
                     || spec.getHeightCells() <= 0) {
+
                 throw bad("INVALID_POSITION", id);
             }
 
             PlacementSurface surface =
                     switch (p.wall()) {
-                        case "back" -> PlacementSurface.BACK;
-                        case "left" -> PlacementSurface.LEFT;
-                        default -> throw bad(
-                                "INVALID_WALL",
-                                id
-                        );
+
+                        case "back" ->
+                                PlacementSurface.BACK;
+
+                        case "left" ->
+                                PlacementSurface.LEFT;
+
+                        default ->
+                                throw bad("INVALID_WALL", id);
                     };
 
             Rect rect = new Rect(
@@ -530,6 +583,7 @@ public class RoomService {
                     || rect.z() < 0
                     || (long) rect.x() + rect.w() > GRID
                     || (long) rect.z() + rect.d() > WALL_ROWS) {
+
                 throw bad("OUTSIDE_ROOM", id);
             }
 
@@ -549,6 +603,7 @@ public class RoomService {
     private void validate(
             List<Candidate> candidates
     ) {
+
         Map<String, String> layers =
                 new HashMap<>();
 
@@ -569,15 +624,20 @@ public class RoomService {
             if (c.spec().isStackable()) {
 
                 boolean hasBase = candidates.stream()
+
                         .filter(b ->
                                 !b.id().equals(c.id())
                         )
+
                         .filter(b ->
-                                b.surface() == PlacementSurface.FLOOR
+                                b.surface()
+                                        == PlacementSurface.FLOOR
                         )
+
                         .filter(b ->
                                 b.spec().isSurface()
                         )
+
                         .anyMatch(b ->
                                 b.rect().contains(c.rect())
                         );
@@ -602,10 +662,12 @@ public class RoomService {
 
                 if (!layers.get(a.id())
                         .equals(layers.get(b.id()))) {
+
                     continue;
                 }
 
                 if (a.rect().overlaps(b.rect())) {
+
                     throw bad("OVERLAP", b.id());
                 }
             }
