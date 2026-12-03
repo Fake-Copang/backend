@@ -37,7 +37,6 @@ public class User {
     @Column(name = "last_check_in_at")
     private LocalDateTime lastCheckInAt;
 
-    // 사용자 권한
     @Enumerated(EnumType.STRING)
     @Column(name = "role", length = 20, nullable = false)
     private UserRole role = UserRole.USER;
@@ -53,12 +52,10 @@ public class User {
         this.email = email;
         this.password = password;
         this.nickname = nickname;
-        this.virtualMoney = (virtualMoney != null)
+        this.virtualMoney = virtualMoney != null
                 ? virtualMoney
                 : INITIAL_VIRTUAL_MONEY;
         this.lastCheckInAt = lastCheckInAt;
-
-        // 새로 생성되는 계정은 일반 사용자
         this.role = UserRole.USER;
     }
 
@@ -81,6 +78,25 @@ public class User {
         return this.role == UserRole.DEVELOPER;
     }
 
+    // 가상머니 추가
+    public void chargeVirtualMoney(long amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException(
+                    "충전 금액은 0보다 커야 합니다."
+            );
+        }
+
+        long currentMoney = this.virtualMoney != null
+                ? this.virtualMoney
+                : 0L;
+
+        this.virtualMoney = Math.addExact(
+                currentMoney,
+                amount
+        );
+    }
+
     // 출석체크 보상 지급
     public void claimDailyCheckInReward(
             LocalDateTime now,
@@ -98,19 +114,11 @@ public class User {
             );
         }
 
-        long currentMoney = (this.virtualMoney != null)
-                ? this.virtualMoney
-                : 0L;
-
-        this.virtualMoney = Math.addExact(
-                currentMoney,
-                rewardAmount
-        );
-
+        chargeVirtualMoney(rewardAmount);
         this.lastCheckInAt = now;
     }
 
-    // 오늘 출석체크 여부 확인
+    // 오늘 출석체크 여부
     public boolean hasCheckedInToday(LocalDateTime now) {
 
         if (this.lastCheckInAt == null) {
@@ -122,7 +130,7 @@ public class User {
                 .isEqual(now.toLocalDate());
     }
 
-    // 가상 화폐 차감
+    // 가상머니 차감
     public void deductVirtualMoney(long amount) {
 
         if (amount <= 0) {
@@ -131,7 +139,7 @@ public class User {
             );
         }
 
-        long currentMoney = (this.virtualMoney != null)
+        long currentMoney = this.virtualMoney != null
                 ? this.virtualMoney
                 : 0L;
 
