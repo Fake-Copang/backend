@@ -57,7 +57,6 @@ cd backend
 - **Java:** JDK 17 또는 21 (`java -version`으로 버전 확인)
 - **Gradle:** 프로젝트에 포함된 Gradle Wrapper(`./gradlew`) 사용 권장
 - **Database:** PostgreSQL (Supabase 프로젝트 또는 로컬 PostgreSQL 인스턴스)
-- **Cache / Session (사용 시):** Redis (로컬 실행 또는 원격 인스턴스)
 
 ### 3. 환경 변수 및 설정 파일 구성
 
