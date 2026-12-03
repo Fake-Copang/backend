@@ -62,7 +62,7 @@ cd backend
 
 민감한 DB 접속 정보나 API 키는 저장소에 커밋하지 않고 환경 변수 또는 로컬 설정 파일로 관리합니다.
 
-1. `src/main/resources/application.yml`(또는 `application.properties`)에서 데이터소스, Redis, 세션/보안 관련 프로퍼티 키를 확인합니다.
+1. `src/main/resources/application.yml`(또는 `application.properties`)에서 데이터소스, 세션/보안 관련 프로퍼티 키를 확인합니다.
 2. 로컬 환경 변수를 설정합니다. (예시 — 실제 프로젝트에서 쓰는 변수명으로 맞춰주세요)
 
 ```bash
