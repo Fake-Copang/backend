@@ -8,7 +8,7 @@
 ---
 
 ## 🛠 기술 스택 (Tech Stack)
-- **Language & Framework**: Java 17, Spring Boot 3.x, Spring Data JPA
+- **Language & Framework**: Java 21, Spring Boot 3.x, Spring Data JPA
 - **Database**: PostgreSQL (Supabase)
 - **External API**: DummyJSON (초기 상품 데이터 연동)
 - **Tools**: Gradle, Postman, GitHub Actions
