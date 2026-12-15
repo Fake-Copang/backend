@@ -233,7 +233,8 @@ public class SecurityConfig {
 
         config.setAllowedOriginPatterns(List.of(
                 "http://localhost:[*]",
-                "http://127.0.0.1:[*]"
+                "http://127.0.0.1:[*]",
+                "https://frontend-phi-lac-81.vercel.app"
         ));
 
         config.setAllowedMethods(List.of(
