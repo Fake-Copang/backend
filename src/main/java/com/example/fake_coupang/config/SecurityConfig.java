@@ -7,6 +7,10 @@ import org.springframework.context.annotation.Configuration;
 
 import org.springframework.http.HttpMethod;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -82,10 +86,12 @@ public class SecurityConfig {
 
                         .authenticationEntryPoint(
                                 (request, response, e) -> {
+
                                     response.setStatus(401);
                                     response.setContentType(
                                             "application/json;charset=UTF-8"
                                     );
+
                                     response.getWriter().write("""
                                             {
                                                 "code": "UNAUTHORIZED",
@@ -97,10 +103,48 @@ public class SecurityConfig {
 
                         .accessDeniedHandler(
                                 (request, response, e) -> {
+
+                                    Authentication authentication =
+                                            SecurityContextHolder
+                                                    .getContext()
+                                                    .getAuthentication();
+
+                                    boolean unauthenticated =
+                                            authentication == null
+                                                    || !authentication.isAuthenticated()
+                                                    || authentication instanceof AnonymousAuthenticationToken;
+
+                                    // 상품 추가 요청에서 미로그인 상태는 401 반환
+                                    boolean devProductRequest =
+                                            "POST".equals(request.getMethod())
+                                                    && request.getRequestURI().equals(
+                                                    request.getContextPath()
+                                                            + "/api/dev/products"
+                                            );
+
+                                    if (devProductRequest
+                                            && unauthenticated) {
+
+                                        response.setStatus(401);
+                                        response.setContentType(
+                                                "application/json;charset=UTF-8"
+                                        );
+
+                                        response.getWriter().write("""
+                                                {
+                                                    "code": "UNAUTHORIZED",
+                                                    "message": "로그인이 필요합니다."
+                                                }
+                                                """);
+
+                                        return;
+                                    }
+
                                     response.setStatus(403);
                                     response.setContentType(
                                             "application/json;charset=UTF-8"
                                     );
+
                                     response.getWriter().write("""
                                             {
                                                 "code": "FORBIDDEN",
@@ -109,6 +153,7 @@ public class SecurityConfig {
                                             """);
                                 }
                         )
+
                 )
 
                 .authorizeHttpRequests(auth -> auth
@@ -123,7 +168,7 @@ public class SecurityConfig {
                                 HttpMethod.OPTIONS, "/**"
                         ).permitAll()
 
-                        // 비로그인 상태에서 접근 가능한 인증 API
+                        // 비로그인 접근 가능 인증 API
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/login",
@@ -144,13 +189,20 @@ public class SecurityConfig {
                                 "/api/products/**"
                         ).permitAll()
 
+                        // 개발자 상품 추가 API
+                        // 개발자 권한 자체는 Controller에서 검사
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/dev/products"
+                        ).authenticated()
+
                         // 일반 사용자의 배송 상태 조작 방지
                         .requestMatchers(
                                 HttpMethod.PATCH,
                                 "/api/orders/*/status"
                         ).denyAll()
 
-                        // 관리자 시스템 구현 전 상품 수정 차단
+                        // 기존 상품 수정 API 차단 유지
                         .requestMatchers(
                                 "/api/products",
                                 "/api/products/**"
@@ -194,6 +246,7 @@ public class SecurityConfig {
         ));
 
         config.setAllowedHeaders(List.of("*"));
+
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
