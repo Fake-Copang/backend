@@ -18,7 +18,7 @@
 ## 🗄 데이터베이스 설계 (ERD)
 Supabase PostgreSQL 기반으로 상품, 가상 주문, 3D 방 배치 및 동시성 제어(`version`)를 위한 스키마를 설계했습니다.
 
-<img alt="supabase-schema-xjpaggjkpfzrzsfkuicc" src="https://github.com/user-attachments/assets/9212eb24-6e5a-4970-a64d-6caecf8667b5" />
+<img alt="supabase-schema-xjpaggjkpfzrzsfkuicc (2)" src="https://github.com/user-attachments/assets/d0bb7d4a-ff66-4b70-8eec-427b3469701a" />
 
 ### 주요 엔티티 구성
 - **`user` / `room`**: 사용자 정보 및 개인 3D 방 공간 메타데이터
